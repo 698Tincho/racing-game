@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { TRACKS, type BoardResponse } from '../../../api/_rules'
+import { trackRules, type BoardResponse } from '../../../api/_rules'
 
 // ---------------------------------------------------------------------------
 // The online leaderboard (api/leaderboard.ts, api/laps.ts). No accounts: this
@@ -9,7 +9,7 @@ import { TRACKS, type BoardResponse } from '../../../api/_rules'
 // ---------------------------------------------------------------------------
 
 /** Does this circuit have a board? (One being designed doesn't yet.) */
-export const hasBoard = (track: string) => track in TRACKS
+export const hasBoard = (track: string) => trackRules(track) !== undefined
 
 const DEVICE_KEY = 'kart-race:device'
 const NICKNAME_KEY = 'kart-race:nickname'

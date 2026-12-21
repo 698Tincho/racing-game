@@ -3,4 +3,5 @@ dist
 .DS_Store
 *.local
 kenney_toy-car-kit
-.env.production
+.env
+.env.*
