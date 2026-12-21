@@ -55,3 +55,25 @@ export async function query<Row>(sql: string, values: unknown[] = []): Promise<R
   const { rows } = await pool().query(sql, values)
   return rows as Row[]
 }
+
+/**
+ * Runs `work` in a transaction, one at a time per `key` (across every server). For limits that
+ * count first and then write: without it, requests arriving together would all count the same
+ * rows and all get through. Everything inside must use the `query` it's given.
+ */
+export async function oneAtATime<Result>(key: string, work: (run: typeof query) => Promise<Result>): Promise<Result> {
+  await schemaReady()
+  const client = await pool().connect()
+  try {
+    await client.query('begin')
+    await client.query('select pg_advisory_xact_lock(hashtextextended($1, 0))', [key])
+    const result = await work(async <Row>(sql: string, values: unknown[] = []) => (await client.query(sql, values)).rows as Row[])
+    await client.query('commit')
+    return result
+  } catch (error) {
+    await client.query('rollback').catch(() => {})
+    throw error
+  } finally {
+    client.release()
+  }
+}

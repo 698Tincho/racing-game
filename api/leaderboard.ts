@@ -4,12 +4,12 @@
 
 import { hasDatabase } from './_db.js'
 import { json, readBoard } from './_board.js'
-import { TRACKS, isDeviceId } from './_rules.js'
+import { isDeviceId, trackRules } from './_rules.js'
 
 export async function GET(request: Request) {
   const params = new URL(request.url).searchParams
   const track = params.get('track') ?? ''
-  if (!TRACKS[track]) return json(400, { error: 'Unknown track' })
+  if (!trackRules(track)) return json(400, { error: 'Unknown track' })
   const device = params.get('device')
   if (device !== null && !isDeviceId(device)) return json(400, { error: 'Bad device id' })
   if (!hasDatabase()) return json(503, { error: 'The leaderboard is offline' })

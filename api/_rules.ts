@@ -16,6 +16,12 @@ export const TRACKS: Record<string, { name: string; minLapMs: number }> = {
   'city-1': { name: 'Circuit 03', minLapMs: 23_000 },
 }
 
+/**
+ * A circuit's rules by its id, or undefined if it has no board. Only the ids listed above count:
+ * a plain TRACKS[id] would also find what every object inherits, such as 'constructor'.
+ */
+export const trackRules = (id: unknown) => (typeof id === 'string' && Object.hasOwn(TRACKS, id) ? TRACKS[id] : undefined)
+
 export const CAR_IDS = ['race', 'race-future', 'sedan-sports'] as const satisfies readonly CarId[]
 
 export const BOARD_SIZE = 10
@@ -88,7 +94,7 @@ export type LapSubmission = {
 export function readSubmission(body: unknown): { lap: LapSubmission } | { error: string } {
   if (typeof body !== 'object' || body === null) return { error: 'Expected a JSON object' }
   const b = body as Record<string, unknown>
-  const track = typeof b.track === 'string' ? TRACKS[b.track] : undefined
+  const track = trackRules(b.track)
   if (!track) return { error: 'Unknown track' }
   if (!isDeviceId(b.device)) return { error: 'Bad device id' }
   if (!isDeviceId(b.run)) return { error: 'This lap is not from a qualifying run' }

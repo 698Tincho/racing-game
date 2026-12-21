@@ -8,7 +8,7 @@
 // submissions a minute per address. Each browser keeps only its best per track; a slower lap
 // changes nothing.
 
-import { hasDatabase, query } from './_db.js'
+import { hasDatabase, oneAtATime, query } from './_db.js'
 import { addressHash, json, readBoard } from './_board.js'
 import { minRunMs, readSubmission } from './_rules.js'
 
@@ -34,12 +34,16 @@ export async function POST(request: Request) {
   try {
     // Pace: count this address's recent submissions first, then note this one.
     const ip = addressHash(request)
-    const [{ count }] = await query<{ count: number }>(
-      `select count(*)::int as count from lap_attempts where ip_hash = $1 and at > now() - $2::interval`,
-      [ip, WINDOW],
-    )
-    if (count >= ATTEMPTS_PER_WINDOW) return json(429, { error: 'Too many laps sent. Try again in a few minutes.' })
-    await query(`insert into lap_attempts (ip_hash) values ($1)`, [ip])
+    const allowed = await oneAtATime(ip, async (query) => {
+      const [{ count }] = await query<{ count: number }>(
+        `select count(*)::int as count from lap_attempts where ip_hash = $1 and at > now() - $2::interval`,
+        [ip, WINDOW],
+      )
+      if (count >= ATTEMPTS_PER_WINDOW) return false
+      await query(`insert into lap_attempts (ip_hash) values ($1)`, [ip])
+      return true
+    })
+    if (!allowed) return json(429, { error: 'Too many laps sent. Try again in a few minutes.' })
     await query(`delete from lap_attempts where at < now() - interval '1 day'`)
 
     // The run's ticket: this browser's, for this track, unused, and old enough for the whole run.
