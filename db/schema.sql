@@ -45,3 +45,24 @@ create table if not exists runs (
 );
 
 create index if not exists runs_ip_idx on runs (ip_hash, started_at);
+
+-- Laps driven again on the server from the run's recorded keys (api/_check.ts), to see whether they
+-- come out the same. Only a note: it doesn't change the board. `npm run board -- checks` lists them.
+-- Rows go after 90 days, except for laps that are still on the board.
+create table if not exists lap_checks (
+  id          bigint generated always as identity primary key,
+  run_id      uuid not null,
+  track_id    text not null,
+  device_id   uuid not null,
+  nickname    text not null,
+  claimed_ms  integer not null,                    -- the lap time the browser sent
+  status      text not null,                       -- checking, match, different, unfinished, no recording, bad recording, error
+  replay_ms   integer,                             -- the best lap when driven again
+  run_ms      integer,                             -- how long the recorded run is in game time...
+  elapsed_ms  integer not null,                    -- ...and how long it took by the server's clock, results screen included
+  browser     text not null,                       -- chrome, safari, firefox or other: they could round differently
+  recording   text,
+  created_at  timestamptz not null default now()
+);
+
+create index if not exists lap_checks_created_idx on lap_checks (created_at);

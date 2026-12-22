@@ -1,4 +1,4 @@
-import type { PieceId } from './pieces'
+import type { PieceId } from './pieces.js'
 
 // ---------------------------------------------------------------------------
 // The circuits you can pick on the menu. All are built from the same Racing

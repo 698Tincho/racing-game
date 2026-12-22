@@ -1,5 +1,6 @@
-import { KERB_OUTER, ROAD_HALF_WIDTH, TILE, WALL_OUTER, nearestOnTrack, offsetLeft, onTrackChange, track, type Pose } from './layout'
-import { PIECES } from './pieces'
+import { KERB_OUTER, ROAD_HALF_WIDTH, TILE, WALL_OUTER, nearestOnTrack, offsetLeft, onTrackChange, track, type Pose } from './layout.js'
+import { PIECES } from './pieces.js'
+import { atan2, hypot } from '../sim/exact.js'
 
 // ---------------------------------------------------------------------------
 // The pit lane: it branches off the outside of the last corner, runs along the
@@ -66,7 +67,7 @@ function catmullRom(points: [number, number][], spacing: number) {
   const n = points.length
   for (let i = 0; i < n - 1; i++) {
     const [p0, p1, p2, p3] = [points[Math.max(i - 1, 0)], points[i], points[i + 1], points[Math.min(i + 2, n - 1)]]
-    const steps = Math.max(1, Math.round(Math.hypot(p2[0] - p1[0], p2[1] - p1[1]) / spacing))
+    const steps = Math.max(1, Math.round(hypot(p2[0] - p1[0], p2[1] - p1[1]) / spacing))
     for (let s = 0; s < steps; s++) {
       const t = s / steps
       const t2 = t * t
@@ -82,12 +83,19 @@ function catmullRom(points: [number, number][], spacing: number) {
 
 /** Closest point on the lane's centreline to (x, z): how far away it is and which sample it's at. */
 export function pitNearest(x: number, z: number) {
-  let best = { dist: Infinity, index: 0 }
-  pitLane.path.forEach((p, index) => {
-    const dist = Math.hypot(p.x - x, p.z - z)
-    if (dist < best.dist) best = { dist, index }
-  })
-  return best
+  let index = 0
+  let best = Infinity
+  const { path } = pitLane
+  for (let i = 0; i < path.length; i++) {
+    const dx = path[i].x - x
+    const dz = path[i].z - z
+    const dist2 = dx * dx + dz * dz
+    if (dist2 < best) {
+      best = dist2
+      index = i
+    }
+  }
+  return { dist: Math.sqrt(best), index }
 }
 
 /** Is (x, z) on the lane, or close enough that the track's barrier must make way for it? */
@@ -104,7 +112,7 @@ function buildPitLane() {
     // Limited from just after you leave the track to just before you rejoin it,
     // like a real pit lane, so going through the pits always costs time.
     const limiter = i >= LIMITER_FROM_ENDS && i < points.length - LIMITER_FROM_ENDS
-    return { ...p, yaw: Math.atan2(b.x - a.x, b.z - a.z), limiter }
+    return { ...p, yaw: atan2(b.x - a.x, b.z - a.z), limiter }
   })
 
   // Walls along both sides, except where the lane meets the track. On the left
@@ -129,7 +137,7 @@ function buildPitLane() {
       const a = line[i]
       const b = line[i + 2]
       if (!a.wall || !line[i + 1].wall || !b.wall) continue
-      segments.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: Math.atan2(b.x - a.x, b.z - a.z), length: Math.hypot(b.x - a.x, b.z - a.z) + 0.4 })
+      segments.push({ x: (a.x + b.x) / 2, z: (a.z + b.z) / 2, yaw: atan2(b.x - a.x, b.z - a.z), length: hypot(b.x - a.x, b.z - a.z) + 0.4 })
     }
     let run: Pose[] = []
     for (const q of line) {
@@ -154,7 +162,7 @@ function buildPitLane() {
 
   // Corners whose outside kerb the lane drives across: those kerbs come out.
   const kerbless = new Set<number>()
-  const onLane = (x: number, z: number) => path.some((p) => Math.hypot(p.x - x, p.z - z) < PIT_LANE_HALF_WIDTH + 0.5)
+  const onLane = (x: number, z: number) => path.some((p) => hypot(p.x - x, p.z - z) < PIT_LANE_HALF_WIDTH + 0.5)
   for (const sample of track.path) {
     const piece = track.pieces[sample.piece]
     const corner = PIECES[piece.id].corner

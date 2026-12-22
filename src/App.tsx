@@ -2,15 +2,14 @@ import { Fragment, Suspense, memo, useCallback, useEffect, useState, type Compon
 import { Canvas, useFrame } from '@react-three/fiber'
 import * as THREE from 'three'
 import { Environment, KeyboardControls, Lightformer, PerformanceMonitor } from '@react-three/drei'
-import { Physics } from '@react-three/rapier'
 import { keyMap } from './game/controls'
 import { Kart } from './game/Kart'
+import { PhysicsDebug } from './game/PhysicsDebug'
 import { SimLoop } from './game/SimLoop'
 import { Track } from './game/track/Track'
 import { Lights } from './game/Lights'
 import { ChaseCamera } from './game/ChaseCamera'
 import { TrackViewer } from './game/TrackViewer'
-import { RaceDirector } from './game/race/RaceDirector'
 import { Ghost } from './game/race/Ghost'
 import { KartAudio } from './game/audio/KartAudio'
 import { TyreSmoke } from './game/effects/TyreSmoke'
@@ -123,13 +122,10 @@ const Scene = memo(function Scene() {
   return (
     <>
       <Suspense fallback={null}>
-        {/* Paused: SimLoop steps it at a fixed rate instead of once per frame. */}
-        <Physics gravity={[0, -20, 0]} timeStep="vary" paused debug={debug}>
-          <SimLoop />
-          <Track />
-          <Kart />
-          <RaceDirector />
-        </Physics>
+        <SimLoop />
+        <Track />
+        <Kart />
+        {debug && <PhysicsDebug />}
         <PitLaneSurface />
         <StartLights />
         <OnShow run={showTrack} />

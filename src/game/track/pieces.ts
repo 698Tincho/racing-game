@@ -9,6 +9,8 @@
 // Corners are one model each but can be driven either way, so they appear
 // twice (left and right). Only 90° corners: the track stays on the kit's grid.
 
+import { cos, sin } from '../sim/exact.js'
+
 export type PieceId =
   | 'S' // straight, 1 tile
   | 'GRID' // straight with the starting-grid boxes, 2 tiles
@@ -43,8 +45,8 @@ const HALF_PI = Math.PI / 2
 
 /** A quarter circle around (cx, cz) from straight "below" the centre to straight left of it. */
 const arc = (cx: number, cz: number, r: number) => (t: number) => ({
-  x: cx - r * Math.sin((t * Math.PI) / 2),
-  z: cz - r * Math.cos((t * Math.PI) / 2),
+  x: cx - r * sin((t * Math.PI) / 2),
+  z: cz - r * cos((t * Math.PI) / 2),
 })
 const reversed = (f: (t: number) => { x: number; z: number }) => (t: number) => f(1 - t)
 const line = (a: { x: number; z: number }, b: { x: number; z: number }) => (t: number) => ({
