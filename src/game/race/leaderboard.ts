@@ -1,4 +1,5 @@
 import { create } from 'zustand'
+import { runRecording } from './runRecording'
 import { trackRules, type BoardResponse } from '../../../api/_rules'
 
 // ---------------------------------------------------------------------------
@@ -146,6 +147,7 @@ export const useBoard = create<BoardState>()((set, get) => ({
           carId: lap.carId,
           timeMs: Math.round(lap.time * 1000),
           sectorsMs: lap.sectors.map((s) => Math.round(s * 1000)),
+          keys: runRecording.read(),
         }),
       )
       saveNickname(lap.nickname)

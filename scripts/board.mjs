@@ -7,6 +7,9 @@
 //   npm run board -- remove 42 --yes            by the row's id (the # in the list)
 //   npm run board:local -- list                 the same against Postgres.app (.env.local)
 //
+//   npm run board -- checks                     laps driven again on the server: do they come out the same?
+//   npm run board -- checks lider-7             one track
+//
 // Removing a row takes that browser off the board; its next faster lap puts it back.
 
 import pg from 'pg'
@@ -44,6 +47,23 @@ try {
       }
       console.log(`  ${String(r.rank).padStart(3)}  ${r.nickname.padEnd(12)}  ${time(r.time_ms)}  ${r.car_id.padEnd(12)}  ${day(r.updated_at)}  #${r.id}`)
     }
+  } else if (command === 'checks') {
+    const { rows: totals } = await db.query(
+      `select status, browser, count(*)::int as count from lap_checks
+        where $1::text is null or track_id = $1 group by status, browser order by status, browser`,
+      [target ?? null],
+    )
+    if (totals.length === 0) console.log('No laps checked yet.')
+    for (const t of totals) console.log(`  ${t.status.padEnd(14)}  ${t.browser.padEnd(8)}  ${t.count}`)
+    const { rows } = await db.query(
+      `select * from lap_checks where status <> 'match' and ($1::text is null or track_id = $1) order by created_at desc limit 50`,
+      [target ?? null],
+    )
+    if (rows.length > 0) console.log('\nThe latest that did not match (sent / driven again):')
+    for (const r of rows) {
+      const again = r.replay_ms === null ? '—' : time(r.replay_ms)
+      console.log(`  ${day(r.created_at)}  ${r.track_id.padEnd(9)}  ${r.nickname.padEnd(12)}  ${time(r.claimed_ms)} / ${again.padEnd(9)}  ${r.status.padEnd(14)}  ${r.browser}`)
+    }
   } else if (command === 'remove' && target && target !== '--yes') {
     const byId = /^\d+$/.test(target)
     const where = byId ? 'id = $1::bigint' : 'lower(nickname) = lower($1)'
@@ -60,7 +80,7 @@ try {
       }
     }
   } else {
-    console.log('Usage: npm run board -- list [track]  |  npm run board -- remove <nickname or #id> [--yes]')
+    console.log('Usage: npm run board -- list [track]  |  npm run board -- checks [track]  |  npm run board -- remove <nickname or #id> [--yes]')
     process.exitCode = 1
   }
 } finally {

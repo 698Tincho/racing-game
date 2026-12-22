@@ -1,7 +1,7 @@
 import * as THREE from 'three'
 import type { Surface } from './track/layout'
 
-// Shared, mutable kart telemetry. Written every frame by <Kart />, read by the
+// Shared, mutable kart telemetry. Written by telemetry.ts and <Kart />, read by the
 // camera, lights, wheels and HUD. It's a plain object on purpose: putting
 // per-frame values in React state (or zustand) would re-render 60x a second.
 export const kartState = {
@@ -10,10 +10,13 @@ export const kartState = {
   yaw: 0, // heading in radians, 0 = facing +Z
   // The exact result of the last simulation step. Race rules read this one.
   sim: { position: new THREE.Vector3(), yaw: 0 },
+  // The step before, to draw smoothly between the two.
+  previous: { position: new THREE.Vector3(), yaw: 0 },
   alpha: 1, // 0..1, how far this frame is between the last two simulation steps
   // Body movement on its suspension. The wheels stay on the road.
   pitch: 0,
   roll: 0,
+  suspension: { pitch: 0, rideHeight: 0 }, // the same without the buzz of rough ground, and the wheels' height
   lift: 0,
   speed: 0, // forward speed in m/s (negative when reversing)
   throttle: 0, // pedal input: 1 accelerating, -1 braking or reversing, 0 none

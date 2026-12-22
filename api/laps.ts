@@ -1,18 +1,25 @@
 // POST /api/laps: a qualifying lap from the game, for the board.
 //
 //   {"track":"lider-7","device":"<uuid>","run":"<uuid>","nickname":"TINCHO","carId":"race",
-//    "timeMs":36811,"sectorsMs":[12001,12500,12310]}
+//    "timeMs":36811,"sectorsMs":[12001,12500,12310],"keys":"B120F30A..."}
 //
 // No accounts, so the checks are about believability (_rules.ts), the run's ticket (runs.ts: the
 // lap must come from a run that took at least as long as driving it would) and pace: a few
 // submissions a minute per address. Each browser keeps only its best per track; a slower lap
 // changes nothing.
+//
+// `keys` is the run's recording (src/game/sim/recording.ts). After answering, the server drives
+// the run again from it and notes whether it gets the same lap (_check.ts). That's only noted for
+// now: a lap is never turned away for it.
 
+import { waitUntil } from '@vercel/functions'
 import { hasDatabase, oneAtATime, query } from './_db.js'
 import { addressHash, json, readBoard } from './_board.js'
 import { minRunMs, readSubmission } from './_rules.js'
+import { checkLap } from './_check.js'
 
-const MAX_BYTES = 2_000
+/** The lap, and up to MAX_RECORDING_CHARS of recording. */
+const MAX_BYTES = 45_000
 const ATTEMPTS_PER_WINDOW = 20
 const WINDOW = '10 minutes'
 
@@ -48,12 +55,12 @@ export async function POST(request: Request) {
 
     // The run's ticket: this browser's, for this track, unused, and old enough for the whole run.
     // Taken in the same statement that checks it, so it can only ever be used once.
-    const taken = await query(
+    const taken = await query<{ elapsed_ms: number }>(
       `update runs set used_at = now()
         where id = $1::uuid and device_id = $2::uuid and track_id = $3 and used_at is null
           and started_at > now() - interval '2 hours'
           and now() - started_at >= make_interval(secs => $4::double precision / 1000)
-        returning id`,
+        returning round(extract(epoch from now() - started_at) * 1000)::int as elapsed_ms`,
       [lap.run, lap.device, lap.track, minRunMs(lap.timeMs)],
     )
     if (taken.length === 0) {
@@ -77,6 +84,8 @@ export async function POST(request: Request) {
       [lap.track, lap.device, lap.nickname, lap.timeMs, lap.sectorsMs, lap.carId],
     )
     const board = await readBoard(lap.track, lap.device)
+    // Carries on after the answer has gone out, so the player doesn't wait for it.
+    waitUntil(checkLap(lap, (body as { keys?: unknown }).keys, taken[0].elapsed_ms, request.headers.get('user-agent') ?? ''))
     return json(200, { ...board, improved: saved.length > 0 })
   } catch (error) {
     console.error('[laps]', error)

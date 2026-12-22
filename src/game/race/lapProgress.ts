@@ -1,5 +1,8 @@
-import type * as THREE from 'three'
-import { WALL_OUTER, nearestOnTrack, onTrackChange, track, type Pose } from '../track/layout'
+import { WALL_OUTER, nearestOnTrack, onTrackChange, track, type Pose } from '../track/layout.js'
+import { cos, sin } from '../sim/exact.js'
+
+/** A place on the ground. */
+export type Point = { x: number; z: number }
 
 // How far sideways from a checkpoint's center you can be and still count as
 // crossing its line. Reaches out to the tyre walls on the straights.
@@ -9,9 +12,9 @@ export const LINE_HALF_WIDTH = WALL_OUTER + 1
  * Did the kart go from behind the line to in front of it this step?
  * Returns how far through the step it crossed (0..1), or null if it didn't.
  */
-export function crossing(line: Pose, from: THREE.Vector3, to: THREE.Vector3, halfWidth = LINE_HALF_WIDTH) {
-  const fx = Math.sin(line.yaw)
-  const fz = Math.cos(line.yaw)
+export function crossing(line: Pose, from: Point, to: Point, halfWidth = LINE_HALF_WIDTH) {
+  const fx = sin(line.yaw)
+  const fz = cos(line.yaw)
   const before = (from.x - line.x) * fx + (from.z - line.z) * fz
   const after = (to.x - line.x) * fx + (to.z - line.z) * fz
   const side = Math.abs((to.x - line.x) * fz - (to.z - line.z) * fx)
@@ -42,7 +45,7 @@ const CATCH_UP = 15 // metres
  * far through the step its line was crossed, or null when it counted because
  * your place along the track (`lapS`, from lapDistance) went past it.
  */
-export function passCheckpoints(next: number, from: THREE.Vector3, to: THREE.Vector3, lapS: number) {
+export function passCheckpoints(next: number, from: Point, to: Point, lapS: number) {
   const passed: { index: number; at: number | null }[] = []
   const cps = track.checkpoints
   while (next < cps.length) {

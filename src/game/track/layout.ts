@@ -1,9 +1,13 @@
-import { GRID_BOXES, PIECES, START_LINE_Z, type PieceId, type Pose } from './pieces'
-import { circuitById, savedCircuit } from './circuits'
+import { GRID_BOXES, PIECES, START_LINE_Z, type PieceId, type Pose } from './pieces.js'
+import { circuitById, savedCircuit } from './circuits.js'
+import { atan2, cos, hypot, sin } from '../sim/exact.js'
 
-export type { Pose } from './pieces'
+export type { Pose } from './pieces.js'
 
 // ---------------------------------------------------------------------------
+// The server uses this too, to drive runs again (sim/kart.ts): keep three and
+// the browser out of it, and use exact.ts for sines and the like.
+//
 // A circuit is built from Kenney Racing Kit road tiles, snapped together. The
 // layouts are in circuits.ts; `track` is the one selected now.
 // ---------------------------------------------------------------------------
@@ -94,16 +98,16 @@ export type Surface = 'road' | 'runoff' | 'kerb' | 'grass' | 'gravel' | 'pit'
 // Rotate a local (x, z) by yaw. Same convention as three.js rotation.y:
 // yaw 0 faces +Z, positive yaw turns towards +X.
 const rotate = (x: number, z: number, yaw: number) => {
-  const c = Math.cos(yaw)
-  const s = Math.sin(yaw)
+  const c = cos(yaw)
+  const s = sin(yaw)
   return { x: x * c + z * s, z: -x * s + z * c }
 }
-const yawOf = (dx: number, dz: number) => Math.atan2(dx, dz)
+const yawOf = (dx: number, dz: number) => atan2(dx, dz)
 
 /** Offset a point sideways: positive = to the left of the driving direction. */
 export const offsetLeft = (p: { x: number; z: number; yaw: number }, d: number) => ({
-  x: p.x + Math.cos(p.yaw) * d,
-  z: p.z - Math.sin(p.yaw) * d,
+  x: p.x + cos(p.yaw) * d,
+  z: p.z - sin(p.yaw) * d,
 })
 
 /** A point in a piece's own frame (kit units) → world metres, for a piece placed at `pose`. */
@@ -120,7 +124,7 @@ export function resampleLoop(points: { x: number; z: number }[], spacing: number
   for (let i = 0; i < points.length; i++) {
     const a = points[i]
     const b = points[(i + 1) % points.length]
-    const len = Math.hypot(b.x - a.x, b.z - a.z)
+    const len = hypot(b.x - a.x, b.z - a.z)
     if (len < 1e-6) continue
     const yaw = yawOf(b.x - a.x, b.z - a.z)
     let d = carry
@@ -212,7 +216,7 @@ export function buildTrack(sequence: PieceId[], { walls = false } = {}): BuiltTr
     pose = { x: exit.x, z: exit.z, yaw: pose.yaw + def.exit.yaw - def.entry.yaw }
   })
 
-  const closes = Math.hypot(pose.x - ORIGIN.x, pose.z - ORIGIN.z) < 0.01 && Math.abs(Math.cos(pose.yaw - ORIGIN.yaw) - 1) < 1e-6
+  const closes = hypot(pose.x - ORIGIN.x, pose.z - ORIGIN.z) < 0.01 && Math.abs(cos(pose.yaw - ORIGIN.yaw) - 1) < 1e-6
   if (!closes) console.warn('[track] layout does not close the loop, it ends at', pose, 'instead of', ORIGIN)
 
   // Start/finish: the line painted across the START piece. Re-number the path
@@ -222,11 +226,11 @@ export function buildTrack(sequence: PieceId[], { walls = false } = {}): BuiltTr
   const finish: Pose = { ...line, yaw: startPiece.pose.yaw }
   let first = 0
   raw.forEach((p, i) => {
-    if (Math.hypot(p.x - line.x, p.z - line.z) < Math.hypot(raw[first].x - line.x, raw[first].z - line.z)) first = i
+    if (hypot(p.x - line.x, p.z - line.z) < hypot(raw[first].x - line.x, raw[first].z - line.z)) first = i
   })
   const path = [...raw.slice(first), ...raw.slice(0, first)].map((p) => ({ ...p, s: 0 }))
-  for (let i = 1; i < path.length; i++) path[i].s = path[i - 1].s + Math.hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z)
-  const length = path[path.length - 1].s + Math.hypot(path[0].x - path[path.length - 1].x, path[0].z - path[path.length - 1].z)
+  for (let i = 1; i < path.length; i++) path[i].s = path[i - 1].s + hypot(path[i].x - path[i - 1].x, path[i].z - path[i - 1].z)
+  const length = path[path.length - 1].s + hypot(path[0].x - path[path.length - 1].x, path[0].z - path[path.length - 1].z)
 
   const centerline: CenterSample[] = path
     .filter((_, i) => i % 2 === 0)
@@ -252,7 +256,7 @@ export function buildTrack(sequence: PieceId[], { walls = false } = {}): BuiltTr
         return centerline.every(
           (c) =>
             isNeighbour(path[c.i].piece, piece.index) ||
-            Math.hypot(c.x - q.x, c.z - q.z) >= WALL_OUTER + BARRIER_THICKNESS / 2 + 0.3,
+            hypot(c.x - q.x, c.z - q.z) >= WALL_OUTER + BARRIER_THICKNESS / 2 + 0.3,
         )
       })
   }
@@ -284,7 +288,7 @@ export function buildTrack(sequence: PieceId[], { walls = false } = {}): BuiltTr
         x: (a.x + b.x) / 2,
         z: (a.z + b.z) / 2,
         yaw: yawOf(b.x - a.x, b.z - a.z),
-        length: Math.hypot(b.x - a.x, b.z - a.z) + BARRIER_THICKNESS * 0.5,
+        length: hypot(b.x - a.x, b.z - a.z) + BARRIER_THICKNESS * 0.5,
       }
     })
     barriers.push({ line, segments })
@@ -345,7 +349,10 @@ export function buildTrack(sequence: PieceId[], { walls = false } = {}): BuiltTr
  */
 export function nearestOnTrack(x: number, z: number, t: Pick<BuiltTrack, 'centerline'> = track) {
   const c = t.centerline
-  let best = { x: c[0].x, z: c[0].z, yaw: c[0].yaw, dist: Infinity, side: 1, index: 0 }
+  // Compares squared distances and only works out the rest for the winner: this runs every step.
+  let best = 0
+  let bestU = 0
+  let bestDist2 = Infinity
   for (let i = 0; i < c.length; i++) {
     const a = c[i]
     const b = c[(i + 1) % c.length]
@@ -353,17 +360,23 @@ export function nearestOnTrack(x: number, z: number, t: Pick<BuiltTrack, 'center
     const dz = b.z - a.z
     const len2 = dx * dx + dz * dz
     const u = len2 > 0 ? Math.min(1, Math.max(0, ((x - a.x) * dx + (z - a.z) * dz) / len2)) : 0
-    const px = a.x + dx * u
-    const pz = a.z + dz * u
-    const dist = Math.hypot(x - px, z - pz)
-    if (dist < best.dist) {
-      const yaw = yawOf(dx, dz)
-      // Left normal is (cos, -sin): positive dot product means we're on the left.
-      const side = (x - px) * Math.cos(yaw) - (z - pz) * Math.sin(yaw) >= 0 ? 1 : -1
-      best = { x: px, z: pz, yaw, dist, side, index: a.i }
+    const ox = x - (a.x + dx * u)
+    const oz = z - (a.z + dz * u)
+    const dist2 = ox * ox + oz * oz
+    if (dist2 < bestDist2) {
+      best = i
+      bestU = u
+      bestDist2 = dist2
     }
   }
-  return best
+  const a = c[best]
+  const b = c[(best + 1) % c.length]
+  const px = a.x + (b.x - a.x) * bestU
+  const pz = a.z + (b.z - a.z) * bestU
+  const yaw = yawOf(b.x - a.x, b.z - a.z)
+  // Left normal is (cos, -sin): positive dot product means we're on the left.
+  const side = (x - px) * cos(yaw) - (z - pz) * sin(yaw) >= 0 ? 1 : -1
+  return { x: px, z: pz, yaw, dist: Math.sqrt(bestDist2), side, index: a.i }
 }
 
 /** What the kart is driving on at (x, z). Matches the kit's road and kerb pieces. */
@@ -436,7 +449,6 @@ export function selectTrack(circuitId: string) {
   selected = circuitId
   track = next
   for (const rebuild of listeners) rebuild()
-  if (import.meta.env.DEV) (window as unknown as { track: BuiltTrack }).track = track
 }
 
 /** How far (x, z) is beyond the barrier beside it. Negative means inside the barriers. */
@@ -451,6 +463,3 @@ export function inPitWall(x: number, z: number) {
   const { finish } = track
   return Math.abs(x - (finish.x + BARRIER_OFFSET)) < 1 && z < finish.z + 3.5 * TILE && z > finish.z - 4.5 * TILE
 }
-
-// Handy while developing: inspect `track` from the browser console.
-if (import.meta.env.DEV) (window as unknown as { track: BuiltTrack }).track = track

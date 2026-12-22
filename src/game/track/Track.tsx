@@ -1,8 +1,7 @@
 import { memo, useLayoutEffect, useMemo, useRef } from 'react'
-import { CuboidCollider, RigidBody } from '@react-three/rapier'
 import * as THREE from 'three'
 import { trackAsphalt, useRacingModel, useRacingPiece, useRacingPieces } from '../kit'
-import { BARRIER_HEIGHT, BARRIER_LENGTH, BARRIER_THICKNESS, RUNOFF_Y, TILE, inPitWall, perTrack, selectedCircuit, track } from './layout'
+import { BARRIER_LENGTH, RUNOFF_Y, TILE, inPitWall, perTrack, selectedCircuit, track } from './layout'
 import { circuitById } from './circuits'
 import { mergeParts, partsOf, type StaticPart } from '../scene/mergeStatic'
 import { PIECES } from './pieces'
@@ -12,7 +11,7 @@ import { FLOOR_Y } from '../scene/boardSize'
 /**
  * The circuit, entirely from Kenney's Racing Kit: road tiles snapped
  * together, red/white kerbs on the corners, and lines of red and white
- * barrier blocks along both sides. Plus the invisible physics walls.
+ * barrier blocks along both sides. (The walls you hit are in sim/kart.ts.)
  */
 export const Track = memo(function Track() {
   return (
@@ -20,31 +19,9 @@ export const Track = memo(function Track() {
       <TrackSurface />
       <RunOff />
       <Barriers />
-      <TrackColliders />
     </>
   )
 })
-
-/** Physics: the ground, plus invisible walls along the barriers and the pit lane. */
-function TrackColliders() {
-  const walls = useMemo(collisionWalls, [])
-  return (
-    <RigidBody type="fixed" colliders={false}>
-      <CuboidCollider args={[400, 0.5, 400]} position={[0, -0.5, 0]} />
-      {walls.map((w, i) => (
-        <CuboidCollider
-          key={i}
-          args={[BARRIER_THICKNESS / 2, BARRIER_HEIGHT / 2, w.length / 2]}
-          position={[w.x, BARRIER_HEIGHT / 2 - 0.2, w.z]}
-          rotation={[0, w.yaw, 0]}
-        />
-      ))}
-    </RigidBody>
-  )
-}
-
-// (The pit lane runs through where the track's barrier would be.)
-const collisionWalls = () => [...track.barriers.flatMap((b) => b.segments.filter((w) => !nearPitLane(w.x, w.z))), ...pitLane.walls.segments]
 
 // The kit's road surface is already at y = 0, where the car's wheels are. Its
 // grass strips are 0.08 m below that and its kerbs 0.08 m above.

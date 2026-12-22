@@ -4,6 +4,7 @@ import { DEFAULT_CAR, isCarId, type CarId } from '../cars'
 import { QUALY_LAPS } from '../../../api/_rules'
 import { saveCircuit, savedCircuit } from '../track/circuits'
 import { selectTrack } from '../track/layout'
+import { endSector, startNextLap, type LapClock } from '../sim/rules'
 
 // Two ways to play:
 //   practice — as many laps as you like. First lap from the grid, then flying
@@ -100,16 +101,14 @@ const loadCar = (): CarId => {
 export type CameraView = 'high' | 'chase'
 
 // Values that change every frame. Kept out of React on purpose (see kartState).
-export const race = {
+export const race: LapClock & { countdown: number; wrongWay: boolean; sinceLap: number } = {
   time: 0, // current lap time in seconds
   countdown: 0, // seconds left before GO
   nextCheckpoint: 0,
   wrongWay: false,
   /** Practice: seconds since the last lap was completed (drives the pop-up). */
   sinceLap: Infinity,
-  /** Lap time when the current sector started. */
   sectorStart: 0,
-  /** Qualy out-lap: you've left the pit lane, so the next time over the line starts the lap. */
   leftPits: false,
 }
 
@@ -212,8 +211,6 @@ export const useGame = create<GameState>()((set, get) => ({
   },
 
   finishLap: (time) => {
-    // `time` is the exact moment at the line, a little before the current step ended.
-    const pastTheLine = Math.max(0, race.time - time)
     // Sector 3 ends at the line.
     get().completeSector(SECTORS - 1, time)
     finishRecording(time)
@@ -222,10 +219,8 @@ export const useGame = create<GameState>()((set, get) => ({
 
     if (mode === 'practice') {
       // Keep going: the next lap started at the line, so it already has this bit.
-      race.time = pastTheLine
-      race.nextCheckpoint = 0
+      startNextLap(race, time)
       race.sinceLap = 0
-      race.sectorStart = 0
       set({ practiceLaps: [...practiceLaps, time], lastLapTime: time, ...lapSectors })
       return
     }
@@ -248,10 +243,8 @@ export const useGame = create<GameState>()((set, get) => ({
       return
     }
     // More to go: the next timed lap starts at the line, like a practice lap.
-    race.time = pastTheLine
-    race.nextCheckpoint = 0
+    startNextLap(race, time)
     race.sinceLap = 0
-    race.sectorStart = 0
     set(qualyLap)
   },
 
@@ -260,8 +253,7 @@ export const useGame = create<GameState>()((set, get) => ({
   completeSector: (index, time) => {
     const { sectors, bestSectors, recordSectors } = get()
     if (sectors.length !== index) return // already counted, or one was skipped
-    const t = time - race.sectorStart
-    race.sectorStart = time
+    const t = endSector(race, time)
     const record = recordSectors[index]
     const best = bestSectors[index]
     let status: SectorStatus = 'yellow'
